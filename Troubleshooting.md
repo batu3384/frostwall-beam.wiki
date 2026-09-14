@@ -14,7 +14,7 @@
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Remote tab not visible | No rendezvous URL configured | Set `FROSTWALL_MAILBOX_URL` at build time or mailbox URL in config (HTTPS) |
+| Remote tab not visible | No rendezvous URL configured | **Settings → Pairing server** (HTTPS) or `FROSTWALL_MAILBOX_URL` at build time |
 | Remote pairing not available | Embedded mailbox only (localhost) | Deploy public mailbox; both devices need reachable rendezvous |
 | Could not reach pairing server | Mailbox down / wrong URL / TLS | Verify `GET /healthz` returns `ok`; check URL and firewall |
 | No peer for this code | Expired or host not registered | Host must start Remote session first; codes expire ~10 min |

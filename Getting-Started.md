@@ -43,7 +43,7 @@ pnpm tauri build
 
 Remote pairing appears in the UI only when a **real rendezvous URL** is configured:
 
-- User setting: mailbox URL in config (HTTPS in release builds), or
+- **Settings → Pairing server** (HTTPS in release builds), or
 - Release build with compile-time `FROSTWALL_MAILBOX_URL=https://…`
 
 Both devices must pick **Remote** and use the same code. Deploy the mailbox service:

@@ -28,7 +28,7 @@ No. It only stores `pairing code → iroh EndpointId` briefly. File bytes never 
 Same Wi‑Fi uses mDNS + direct LAN socket. Remote uses a mailbox for discovery and `iroh` for NAT traversal.
 
 **Why don't I see Remote mode?**  
-The UI hides Remote until a real rendezvous URL exists (build-time `FROSTWALL_MAILBOX_URL` or user HTTPS config).
+The UI hides Remote until a real rendezvous URL exists: **Settings → Pairing server** (HTTPS) or build-time `FROSTWALL_MAILBOX_URL`.
 
 **Do I need to open ports?**  
 Same Wi‑Fi: usually no. Remote: outbound connectivity; `iroh` hole-punches when possible, else relay.
