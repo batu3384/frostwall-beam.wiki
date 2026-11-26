@@ -1,60 +1,101 @@
 # Security
 
-## Threat model (summary)
+This page describes the security model implemented by Frostwall Beam. For vulnerability disclosure, use the private process in [the repository security policy](https://github.com/batu3384/frostwall-beam/blob/main/SECURITY.md).
 
-Frostwall Beam assumes:
+## Threat model
 
-- **Pairing code** is shared over an out-of-band channel (voice, message) and may be guessed if left active too long → bounded attempts, rotating liveness code, session timeout.
-- **LAN adversary** may sniff or inject on the local network → control plane encrypted with session-derived `control_key`; payload chunks AEAD-encrypted.
-- **Internet path** may include untrusted NAT, relay, or mailbox operator → mailbox sees only `code → EndpointId`; SPAKE2 + AEAD protect content; QUIC adds transport encryption.
-- **Receiver** is the trust anchor for what gets written to disk → manifest review + explicit accept.
+Frostwall Beam assumes the following adversaries and trust boundaries:
 
-## Crypto stack
+- A LAN adversary may observe or inject traffic on the local network.
+- A Remote-path adversary may control NAT infrastructure, a relay, or the optional mailbox service.
+- A malicious peer may send malformed manifests, paths, control frames, or corrupted payload bytes.
+- The receiver is the final trust anchor for data written to disk.
+- Pairing invites and six-digit codes are bearer secrets until the session is established or cancelled.
 
-```
-Pairing code (SPAKE2)  →  session keys (HKDF)  →  encrypted frames (AEAD)
-                              ↓
-                    rotating liveness code (human check)
-                              ↓
-              manifest validation  →  user approval  →  chunked transfer + Blake3
+The mailbox is only a rendezvous convenience. It is not trusted with plaintext, payload bytes, session keys, or final transfer authority.
+
+## Cryptographic design
+
+```text
+pairing code (SPAKE2)
+        ↓
+session keys (HKDF)
+        ↓
+AEAD control and payload frames (XChaCha20-Poly1305)
+        ↓
+rotating human-verification code + manifest approval
+        ↓
+chunked transfer + Blake3 integrity verification
 ```
 
 | Layer | Mechanism |
 |-------|-----------|
-| Pairing | SPAKE2 + ephemeral X25519, key-confirmation MAC |
-| Payload | XChaCha20-Poly1305 per chunk |
-| Control | AEAD-encrypted manifest / accept / reject / cancel |
-| Integrity | Blake3 per file; atomic rename after verify |
-| Forward secrecy | Fresh session keys each pairing |
+| Pairing | SPAKE2 with ephemeral X25519 and key-confirmation MAC |
+| Payload confidentiality/integrity | XChaCha20-Poly1305 per chunk |
+| Control-plane protection | AEAD-encrypted manifest, accept/reject, cancel, and hello frames |
+| File integrity | Blake3 per file before atomic rename |
+| Forward secrecy | Fresh keys for every pairing |
+| Human verification | Rotating six-digit code confirmed before sending |
 
 ## Trust boundaries
 
-| Component | Sees | Does not see |
-|-----------|------|----------------|
-| Mailbox | `code`, `EndpointId`, optional device name, TTL | Files, keys, SPAKE2 material |
-| iroh relay | Encrypted QUIC packets | Plaintext payloads |
-| Host / joiner | Decrypted data after pairing | N/A |
+| Component | Can observe | Cannot observe |
+|-----------|-------------|----------------|
+| Mailbox | Pairing code, endpoint ID, optional device name, relay/IP hints, TTL metadata | File bytes, plaintext control frames, session keys, handshake transcript |
+| iroh relay | Encrypted QUIC traffic and network metadata | Plaintext payload or control frames |
+| LAN peer/network | Encrypted frames and network metadata | Plaintext payload or control frames |
+| Receiver endpoint | Approved plaintext after decryption | Not applicable |
 
-**Transport is not trust** — LAN TCP and iroh QUIC use the same pairing and encryption above.
+Transport is not trust. LAN TCP and iroh QUIC use the same pairing, encryption, validation, and approval layers.
 
-## Hardening (implemented)
+## Pairing and session hardening
 
-- Wire protocol versioned; incompatible peers fail fast.
-- Pairing codes: six digits; max failed handshakes before host aborts.
-- Handshake reads bounded (`HANDSHAKE_TIMEOUT`, stall attempt limits).
-- Mailbox: HTTPS required in release (localhost HTTP debug-only); register token for unregister; first register wins per code.
-- Path hardening: traversal, symlinks, dangerous Unicode, system dirs rejected.
-- Temp files use `.frostwallpart`; rename only after hash OK.
-- Name collisions → `file (1).txt`, never silent overwrite.
-- Config file: refuse symlinked config path (Unix).
+- Six-digit pairing codes are validated strictly.
+- Failed handshakes are bounded to reduce online guessing.
+- Handshake reads use timeouts and stall limits.
+- The rotating verification code must be confirmed before sending is enabled.
+- Session teardown is epoch-scoped so stale tasks cannot clear or mutate a newer session.
+- Leftover control frames after an aborted transfer are ignored instead of tearing down the session.
+- Mailbox registration uses a one-time bearer token for refresh and unregister operations.
+- First successful registration wins for a code; a later registrant cannot overwrite it.
+- Release builds require HTTPS mailbox URLs, with plain HTTP accepted only for exact loopback development addresses.
+- Mailbox endpoints validate endpoint IDs, cap names and request bodies, reject private or loopback dial hints, and rate-limit lookups.
+
+## Filesystem hardening
+
+- Manifest paths reject traversal, absolute paths, backslashes, NUL bytes, dangerous Unicode, and Windows device names.
+- Symlinks and Windows junctions are never followed during collection or receive-side creation.
+- Sender-side files are reopened with no-follow semantics so a post-scan symlink swap cannot redirect reads.
+- Receive-side directories and files are created with no-follow semantics; unsafe prefixes are remapped instead of written through.
+- Download directories containing links or system locations are rejected.
+- Windows system directories are rejected across volumes and canonical path forms.
+- Manifest count, total size, path length, control-frame size, and duplicate entries are capped.
+- Malformed manifests are rejected before disk writes begin.
+
+## Integrity and overwrite protection
+
+- Payload chunks are AEAD-protected.
+- Each file is verified with Blake3 before commit.
+- Partial files use the `.frostwallpart` suffix, are synchronized, and are atomically renamed only after verification.
+- Crash leftovers are swept before later receives without following links or junctions.
+- Existing files are never silently overwritten; collisions become `file (1).txt`, `file (2).txt`, and so on.
+- Rename operations use no-replace semantics so a race cannot clobber a file created after the collision check.
+- Directory/file conflicts are remapped to a safe sibling name instead of writing through an attacker-controlled path.
+
+## Configuration hardening
+
+- Configuration paths and parents that are symlinks are rejected where the platform permits detection.
+- Configuration directories are created without following links.
+- Mailbox URLs with userinfo, empty hosts, or deceptive loopback prefixes are rejected.
+
+## Operational guidance
+
+- Prefer copy-paste invites over digit-only mailbox lookup when possible.
+- Treat invites and pairing codes as secrets and cancel waiting sessions when they are no longer needed.
+- Put a public mailbox behind TLS and keep its bind address explicit.
+- Confirm the rotating verification code on both devices before every first send.
+- Keep both endpoints on current builds; incompatible protocol versions fail closed.
 
 ## Reporting vulnerabilities
 
-**Do not** open public issues for security bugs.
-
-1. Open a [GitHub Security Advisory](https://github.com/batu3384/frostwall-beam/security/advisories/new) (preferred), or
-2. Email the maintainer via GitHub profile contact if advisory is unavailable.
-
-Include: affected version, reproduction steps, impact assessment. We aim to acknowledge within 7 days.
-
-For general bugs (non-security), use [Issues](https://github.com/batu3384/frostwall-beam/issues).
+Do **not** open public issues for security bugs. Use a [private GitHub Security Advisory](https://github.com/batu3384/frostwall-beam/security/advisories/new) and include the affected version, reproduction steps, and impact assessment. The maintainer aims to acknowledge reports within 7 days.

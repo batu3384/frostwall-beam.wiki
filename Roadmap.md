@@ -1,63 +1,47 @@
 # Roadmap
 
-> Milestones grounded in shipped work (README, adversarial audit plan, main branch). No speculative features.
+This roadmap tracks maintained, realistic work only. Items move based on user impact and security risk; dates are intentionally not promised.
 
-**Status legend:** `Done` · `Now` · `Next` · `Later`
+Track bugs and feature requests in [Issues](https://github.com/batu3384/frostwall-beam/issues). Report vulnerabilities through the private process in [SECURITY.md](https://github.com/batu3384/frostwall-beam/blob/main/SECURITY.md).
 
-Track bugs and requests: [Issues](https://github.com/batu3384/frostwall-beam/issues) · Security: [Security advisories](https://github.com/batu3384/frostwall-beam/security/advisories)
+## Current priorities
 
-## Now
-
-| Item | Status | Notes |
-|------|--------|-------|
-| Hosted mailbox release path | Now | Document + ship `FROSTWALL_MAILBOX_URL` for production Remote mode |
-| Wiki + operator docs | Now | This wiki; mailbox TLS deploy guide in Getting Started |
-| Signed Windows installers | Now | Authenticode for SmartScreen-friendly releases |
+| Item | Goal |
+|------|------|
+| Signed Windows installers | Reduce SmartScreen friction with Authenticode signing |
+| Release packaging | Publish reproducible macOS and Windows artifacts |
+| Dependency maintenance | Review and apply compatible updates manually in the branchless upstream workflow |
 
 ## Next
 
-| Item | Status | Notes |
-|------|--------|-------|
-| QR / link pairing for Remote | Next | README backlog — skip typing long codes |
-| Multi-peer Remote sessions | Next | README backlog — LAN multi-host exists; internet is 1:1 today |
-| Dependabot + advisory CI gate | Next | `cargo deny` / dependency audit in CI |
+| Item | Goal |
+|------|------|
+| Optional hosted mailbox reference deployment | Make six-digit Remote pairing easier to evaluate without self-hosting |
+| QR representation of Remote invites | Reduce copy/paste friction while preserving the existing ticket format |
+| Multi-peer Remote sessions | Extend the existing one-to-one internet session model |
+| Advisory scanning in CI | Add deterministic dependency audit gates without creating upstream bot branches |
 
 ## Later
 
-| Item | Status | Notes |
-|------|--------|-------|
-| Automated release artifacts | Later | CI-built `.dmg` / `.msi` on tag |
-| Linux desktop target | Later | Not in current platform matrix |
+| Item | Goal |
+|------|------|
+| Automated tag releases | Build and sign `.dmg` / `.msi` artifacts in CI |
+| Linux desktop target | Evaluate Linux as a supported platform after release packaging is stable |
 
-## Completed (Done)
+## Completed
 
-| Item | Status | Notes |
-|------|--------|-------|
-| Tauri 2 app + LAN transfer | Done | mDNS, SPAKE2, AEAD chunks, Blake3 |
-| Internet mode foundation | Done | `iroh`, mailbox workspace, host/join commands |
-| Adversarial review hardening | Done | Control-plane AEAD, mailbox token auth, pairing bounds |
-| Embedded mailbox + UX polish | Done | Dynamic localhost port, `remoteAvailable` gate, theme tokens |
-| CI: test + clippy + frontend build | Done | `.github/workflows/ci.yml` |
+| Item | Result |
+|------|--------|
+| LAN transfer foundation | mDNS discovery, direct socket, SPAKE2, AEAD chunks, Blake3 verification |
+| Internet mode foundation | iroh transport, invite format, optional mailbox crate |
+| Adversarial hardening | Encrypted control plane, mailbox token auth, bounded pairing, filesystem protections |
+| Invite-first Remote pairing | No mandatory server; copy/paste invite with relay and address hints |
+| Cross-platform CI | Rust tests and Clippy on Linux, macOS, Windows; frontend test/build |
+| Repository hygiene | Single upstream `main` branch, canonical documentation under `docs/` |
 
-## Timeline (approximate)
+## Priority rules
 
-```mermaid
-gantt
-    title Frostwall Beam milestones
-    dateFormat YYYY-MM-DD
-    section Foundation
-    LAN transfer + pairing           :done, lan, 2026-06-30, 2026-07-15
-    Internet mode (iroh + mailbox)   :done, inet, 2026-07-01, 2026-07-20
-    section Hardening
-    Adversarial review fixes         :done, audit, 2026-07-11, 2026-08-09
-    Wiki + remote release path         :active, wiki, 2026-08-09, 2026-09-15
-    section Next
-    QR / link pairing                :qr, 2026-10-01, 2026-12-15
-    Multi-peer Remote                :multi, 2027-01-01, 2027-06-30
-```
-
-## How priorities change
-
-1. Open an [issue](https://github.com/batu3384/frostwall-beam/issues/new) with use case and impact.
-2. Security regressions jump the queue — use [private advisory](https://github.com/batu3384/frostwall-beam/security/advisories/new).
-3. `Now` items should fit in ~1–2 release cycles; `Next` when `Now` clears.
+1. Security regressions and data-loss risks come first.
+2. Reliability and transfer correctness come before new features.
+3. UX improvements must preserve explicit verification and receiver consent.
+4. Features that require new trusted infrastructure are avoided unless the trust boundary is documented.
